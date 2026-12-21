@@ -7,13 +7,21 @@ import { ResilienceManager } from './ui/components/ResilienceManager';
 import { StudioPage } from './ui/pages/StudioPage';
 import { CalibrationPage } from './ui/pages/CalibrationPage';
 import { DisguisePage } from './ui/pages/DisguisePage';
+import { WorkspaceNav } from './app/navigation/WorkspaceNav';
+import { WorkspaceId, getWorkspace } from './app/navigation/workspaces';
 
 export const App: React.FC = () => {
   const { hasMicPermission, micError, setAudioUnlocked, setMicPermission, setMicError } = useAppStore();
   const [isInitializing, setIsInitializing] = useState(false);
   const [needsAudioResume, setNeedsAudioResume] = useState(false);
   const [micDisconnected, setMicDisconnected] = useState(false);
-  const [activeTab, setActiveTab] = useState<'studio' | 'disguise' | 'calibration'>('studio');
+  const [activeWorkspace, setActiveWorkspace] = useState<WorkspaceId>('studio');
+  const [activeToolId, setActiveToolId] = useState<string>('morph');
+
+  const handleSelectWorkspace = (id: WorkspaceId) => {
+    setActiveWorkspace(id);
+    setActiveToolId(getWorkspace(id).defaultToolId);
+  };
 
   useEffect(() => {
     return voiceEngine.onTrackEnded(() => {
@@ -192,69 +200,47 @@ export const App: React.FC = () => {
                 </button>
               </div>
             )}
-            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', paddingBottom: '1rem', borderBottom: '1px solid #1e293b', flexWrap: 'wrap', gap: '0.5rem' }}>
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', paddingBottom: '0.75rem', marginBottom: '0.85rem', borderBottom: '1px solid #1e293b', flexWrap: 'wrap', gap: '0.5rem' }}>
               <div style={{ display: 'flex', alignItems: 'center' }}>
                 <span style={{ display: 'inline-block', width: '10px', height: '10px', borderRadius: '50%', backgroundColor: '#22c55e', marginRight: '8px' }}></span>
                 <span style={{ fontSize: '0.9rem', fontWeight: 600, color: '#f1f5f9' }}>Audio Engine Running</span>
               </div>
-
-              {/* Mode Switcher Tabs */}
-              <div style={{ display: 'flex', gap: '0.35rem', background: '#090d16', padding: '0.25rem', borderRadius: '8px', border: '1px solid #1e293b' }}>
-                <button
-                  onClick={() => setActiveTab('studio')}
-                  style={{
-                    background: activeTab === 'studio' ? '#0284c7' : 'transparent',
-                    color: activeTab === 'studio' ? '#fff' : '#94a3b8',
-                    border: 'none',
-                    padding: '0.35rem 0.85rem',
-                    borderRadius: '6px',
-                    fontSize: '0.8rem',
-                    fontWeight: 600,
-                    cursor: 'pointer'
-                  }}
-                >
-                  🎙️ Voice Studio
-                </button>
-                <button
-                  onClick={() => setActiveTab('disguise')}
-                  style={{
-                    background: activeTab === 'disguise' ? '#0284c7' : 'transparent',
-                    color: activeTab === 'disguise' ? '#fff' : '#94a3b8',
-                    border: 'none',
-                    padding: '0.35rem 0.85rem',
-                    borderRadius: '6px',
-                    fontSize: '0.8rem',
-                    fontWeight: 600,
-                    cursor: 'pointer'
-                  }}
-                >
-                  🎭 Disguise Carousel
-                </button>
-                <button
-                  onClick={() => setActiveTab('calibration')}
-                  style={{
-                    background: activeTab === 'calibration' ? '#0284c7' : 'transparent',
-                    color: activeTab === 'calibration' ? '#fff' : '#94a3b8',
-                    border: 'none',
-                    padding: '0.35rem 0.85rem',
-                    borderRadius: '6px',
-                    fontSize: '0.8rem',
-                    fontWeight: 600,
-                    cursor: 'pointer'
-                  }}
-                >
-                  ⚖️ Vocal Calibration
-                </button>
-              </div>
             </div>
+
+            <WorkspaceNav
+              activeWorkspace={activeWorkspace}
+              activeToolId={activeToolId}
+              onSelectWorkspace={handleSelectWorkspace}
+              onSelectTool={setActiveToolId}
+            />
 
             {/* Input Live Waveform */}
             <DevWaveformVisualizer />
 
-            {/* Active Mode View */}
-            {activeTab === 'studio' && <StudioPage />}
-            {activeTab === 'disguise' && <DisguisePage />}
-            {activeTab === 'calibration' && <CalibrationPage />}
+            {/* Active Workspace View */}
+            {activeWorkspace === 'studio' && activeToolId === 'morph' && <StudioPage />}
+            {activeWorkspace === 'studio' && activeToolId === 'disguise' && <DisguisePage />}
+            {activeWorkspace === 'analyze' && activeToolId === 'calibration' && <CalibrationPage />}
+            {!(
+              (activeWorkspace === 'studio' && (activeToolId === 'morph' || activeToolId === 'disguise')) ||
+              (activeWorkspace === 'analyze' && activeToolId === 'calibration')
+            ) && (
+              <div style={{
+                marginTop: '1.25rem',
+                padding: '1.5rem',
+                borderRadius: '12px',
+                backgroundColor: '#090d16',
+                border: '1px solid #1e293b',
+                color: '#cbd5e1',
+              }}>
+                <h2 style={{ margin: '0 0 0.4rem', fontSize: '1.1rem', color: '#38bdf8' }}>
+                  {getWorkspace(activeWorkspace).tools.find((t) => t.id === activeToolId)?.label ?? 'Workspace Tool'}
+                </h2>
+                <p style={{ margin: 0, fontSize: '0.88rem', color: '#94a3b8' }}>
+                  {getWorkspace(activeWorkspace).tools.find((t) => t.id === activeToolId)?.description}
+                </p>
+              </div>
+            )}
           </div>
         )}
       </main>
