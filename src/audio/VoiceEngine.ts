@@ -195,6 +195,15 @@ export class VoiceEngine {
     return this.outputProfileId;
   }
 
+  /** Manual pre-gain trim (dB) on the OutputStage. */
+  public setPreGainDb(db: number): void {
+    this.morphChain?.getOutputStage().setPreGainDb(db);
+  }
+
+  public getPreGainDb(): number {
+    return this.morphChain?.getOutputStage().getPreGainDb() ?? 0;
+  }
+
   /** Manual master makeup gain trim (dB) on the OutputStage. */
   public setMasterMakeupGain(db: number): void {
     this.morphChain?.getOutputStage().setMakeupGainDb(db);

@@ -8,6 +8,7 @@ import {
   OUTPUT_PROFILES,
   OutputProfileId,
 } from '../../audio/mastering/targets';
+import { peakDbfs } from '../../audio/mastering/metering';
 import { setupStudioHotkeys, DEFAULT_HOTKEYS } from '../studio/hotkeys';
 import { buildCustomMask, parsePresetSearchParams } from '../studio/presetUrl';
 
@@ -23,7 +24,42 @@ export const StudioPage: React.FC = () => {
   const [recordedAudioUrl, setRecordedAudioUrl] = useState<string | null>(null);
   const [shareSuccess, setShareSuccess] = useState<boolean>(false);
   const [masterProfile, setMasterProfile] = useState<OutputProfileId>(voiceEngine.getOutputProfileId());
+  const [preGainDb, setPreGainDb] = useState<number>(voiceEngine.getPreGainDb());
+  const [makeupGainDb, setMakeupGainDb] = useState<number>(voiceEngine.getMasterMakeupGain());
+  const [inputPeakDb, setInputPeakDb] = useState<number>(-60);
+  const [outputPeakDb, setOutputPeakDb] = useState<number>(-60);
+  const [isClipping, setIsClipping] = useState<boolean>(false);
   const [inputDevices, setInputDevices] = useState<AudioInputDevice[]>([]);
+
+  // Poll input/output peak levels for gain staging & clip indicator
+  useEffect(() => {
+    let rafId: number | null = null;
+    const inBuf = new Float32Array(2048);
+    const outBuf = new Float32Array(2048);
+
+    const tick = () => {
+      const preAnalyser = voiceEngine.getPreMorphAnalyser();
+      const outAnalyser = voiceEngine.getOutputAnalyser();
+      if (preAnalyser) {
+        preAnalyser.getFloatTimeDomainData(inBuf);
+        setInputPeakDb(Math.max(-60, peakDbfs(inBuf)));
+      }
+      if (outAnalyser) {
+        outAnalyser.getFloatTimeDomainData(outBuf);
+        const outDb = Math.max(-60, peakDbfs(outBuf));
+        setOutputPeakDb(outDb);
+        if (outDb >= -0.3) {
+          setIsClipping(true);
+        }
+      }
+      rafId = requestAnimationFrame(tick);
+    };
+
+    rafId = requestAnimationFrame(tick);
+    return () => {
+      if (rafId !== null) cancelAnimationFrame(rafId);
+    };
+  }, []);
   const [selectedDeviceId, setSelectedDeviceId] = useState<string>(
     audioDeviceManager.getSelectedDeviceId() ?? ''
   );
@@ -385,6 +421,76 @@ export const StudioPage: React.FC = () => {
             <strong style={{ color: '#94a3b8' }}>Calibrate Output Level</strong> on the Calibration
             page for mic-specific gain staging.
           </p>
+
+          {/* Input Pre-Gain, Output Trim & Live Clip Meter */}
+          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '1.5rem', marginTop: '1rem' }}>
+            <div>
+              <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.75rem', color: '#94a3b8' }}>
+                <span>Input Pre-Gain</span>
+                <strong style={{ color: '#38bdf8' }}>{preGainDb >= 0 ? `+${preGainDb.toFixed(1)}` : preGainDb.toFixed(1)} dB</strong>
+              </div>
+              <input
+                type="range"
+                aria-label="Input Pre-Gain"
+                min="-12"
+                max="18"
+                step="0.5"
+                value={preGainDb}
+                onChange={(e) => {
+                  const val = parseFloat(e.target.value);
+                  setPreGainDb(val);
+                  voiceEngine.setPreGainDb(val);
+                }}
+                style={{ width: '100%', marginTop: '0.4rem', cursor: 'pointer' }}
+              />
+              <div style={{ fontSize: '0.68rem', color: '#64748b', marginTop: '0.2rem', fontFamily: 'monospace' }}>
+                In Peak: {inputPeakDb.toFixed(1)} dBFS
+              </div>
+            </div>
+
+            <div>
+              <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.75rem', color: '#94a3b8' }}>
+                <span>Output Makeup Trim</span>
+                <strong style={{ color: '#38bdf8' }}>{makeupGainDb >= 0 ? `+${makeupGainDb.toFixed(1)}` : makeupGainDb.toFixed(1)} dB</strong>
+              </div>
+              <input
+                type="range"
+                aria-label="Output Makeup Trim"
+                min="-12"
+                max="12"
+                step="0.5"
+                value={makeupGainDb}
+                onChange={(e) => {
+                  const val = parseFloat(e.target.value);
+                  setMakeupGainDb(val);
+                  voiceEngine.setMasterMakeupGain(val);
+                }}
+                style={{ width: '100%', marginTop: '0.4rem', cursor: 'pointer' }}
+              />
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginTop: '0.2rem' }}>
+                <span style={{ fontSize: '0.68rem', color: '#64748b', fontFamily: 'monospace' }}>
+                  Out Peak: {outputPeakDb.toFixed(1)} dBFS
+                </span>
+                <button
+                  type="button"
+                  onClick={() => setIsClipping(false)}
+                  title="Click to reset clip indicator"
+                  style={{
+                    fontSize: '0.65rem',
+                    fontWeight: 700,
+                    padding: '0.1rem 0.45rem',
+                    borderRadius: '4px',
+                    border: 'none',
+                    cursor: 'pointer',
+                    backgroundColor: isClipping ? '#dc2626' : '#1e293b',
+                    color: isClipping ? '#ffffff' : '#64748b',
+                  }}
+                >
+                  {isClipping ? 'CLIP' : 'SAFE'}
+                </button>
+              </div>
+            </div>
+          </div>
         </div>
       </div>
 
