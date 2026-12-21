@@ -106,39 +106,8 @@ export const App: React.FC = () => {
         padding: '1.75rem',
         boxShadow: '0 20px 25px -5px rgba(0, 0, 0, 0.5)'
       }}>
-        {!hasMicPermission ? (
-          <div style={{ textAlign: 'center', padding: '2rem 1rem' }}>
-            <p style={{ color: '#cbd5e1', marginBottom: '1.5rem', fontSize: '1.05rem' }}>
-              Click below to unlock Web Audio and grant microphone access.
-            </p>
-            <button
-              onClick={handleStartAudio}
-              disabled={isInitializing}
-              style={{
-                backgroundColor: '#0284c7',
-                color: '#ffffff',
-                border: 'none',
-                padding: '0.85rem 2rem',
-                fontSize: '1rem',
-                fontWeight: 600,
-                borderRadius: '8px',
-                cursor: isInitializing ? 'not-allowed' : 'pointer',
-                transition: 'background-color 0.2s',
-                boxShadow: '0 4px 14px rgba(2, 132, 199, 0.4)'
-              }}
-            >
-              {isInitializing ? 'Connecting Audio...' : 'Start Audio Pipeline'}
-            </button>
-            {micError && (
-              <div style={{ marginTop: '1.5rem', padding: '0.75rem', backgroundColor: '#450a0a', border: '1px solid #991b1b', borderRadius: '8px', color: '#fca5a5', fontSize: '0.9rem' }}>
-                {micError}
-              </div>
-            )}
-          </div>
-        ) : (
-          <div>
-            {/* Audio Engine Status Bar */}
-            {micDisconnected && (
+        <div>
+          {micDisconnected && (
               <div style={{
                 display: 'flex',
                 alignItems: 'center',
@@ -202,10 +171,35 @@ export const App: React.FC = () => {
             )}
             <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', paddingBottom: '0.75rem', marginBottom: '0.85rem', borderBottom: '1px solid #1e293b', flexWrap: 'wrap', gap: '0.5rem' }}>
               <div style={{ display: 'flex', alignItems: 'center' }}>
-                <span style={{ display: 'inline-block', width: '10px', height: '10px', borderRadius: '50%', backgroundColor: '#22c55e', marginRight: '8px' }}></span>
-                <span style={{ fontSize: '0.9rem', fontWeight: 600, color: '#f1f5f9' }}>Audio Engine Running</span>
+                <span style={{ display: 'inline-block', width: '10px', height: '10px', borderRadius: '50%', backgroundColor: hasMicPermission ? '#22c55e' : '#64748b', marginRight: '8px' }}></span>
+                <span style={{ fontSize: '0.9rem', fontWeight: 600, color: '#f1f5f9' }}>
+                  {hasMicPermission ? 'Mic Active' : 'Mic Offline (File & Sample Tools Ready)'}
+                </span>
               </div>
+              {!hasMicPermission && (
+                <button
+                  onClick={handleStartAudio}
+                  disabled={isInitializing}
+                  style={{
+                    backgroundColor: '#0284c7',
+                    color: '#ffffff',
+                    border: 'none',
+                    padding: '0.4rem 0.9rem',
+                    fontSize: '0.8rem',
+                    fontWeight: 600,
+                    borderRadius: '6px',
+                    cursor: isInitializing ? 'not-allowed' : 'pointer',
+                  }}
+                >
+                  {isInitializing ? 'Connecting...' : 'Enable Microphone'}
+                </button>
+              )}
             </div>
+            {micError && !hasMicPermission && (
+              <div style={{ marginBottom: '0.85rem', padding: '0.65rem 0.9rem', backgroundColor: '#450a0a', border: '1px solid #991b1b', borderRadius: '8px', color: '#fca5a5', fontSize: '0.85rem' }}>
+                {micError}
+              </div>
+            )}
 
             <WorkspaceNav
               activeWorkspace={activeWorkspace}
@@ -215,7 +209,7 @@ export const App: React.FC = () => {
             />
 
             {/* Input Live Waveform */}
-            <DevWaveformVisualizer />
+            {hasMicPermission && <DevWaveformVisualizer />}
 
             {/* Active Workspace View */}
             {activeWorkspace === 'studio' && activeToolId === 'morph' && <StudioPage />}
@@ -242,7 +236,6 @@ export const App: React.FC = () => {
               </div>
             )}
           </div>
-        )}
       </main>
 
       <LegalDisclaimers />
