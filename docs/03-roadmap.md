@@ -131,3 +131,12 @@ P0 ──► P1 ──► P5
   │
   └─► P3 ──► P4 ──► P5 ──► P6
 ```
+
+---
+
+## v1.5 and v2 Studio Expansion Status
+
+- **v1 Core Modules (Landed on `main`):** `Voice Twin Matcher` (`src/audio/morph/matcher.ts`, PR #45), `PeerNet` WebRTC mesh (`src/net/`, PR #47), `GameFSM` and scenarios (`src/game/`, PR #48), and `PolygraphHUD` (`src/ui/hud/`, PR #49) are implemented and unit-tested.
+- **v1.5 Stabilization (Landed):** Audio lifecycle, state preservation, and subpath build fixes (PR #64).
+- **v2 Core Platform (`v2-core-platform`):** Shared `AudioContextManager`, `AudioDeviceManager`, disconnect recovery, gain/clip metering, 5-section workspace navigation, lazy mic gate, hash routing, and offline file morphing + WAV export.
+- **Upcoming Integration:** UI wiring for Voice Twin (`v2-intelligence`), AI Creation (`v2-ai-creation`), Production/Timeline (`v2-production`), and P2P Arena + 60s reconnect (`v2-multiplayer`).
