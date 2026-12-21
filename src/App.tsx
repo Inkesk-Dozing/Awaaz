@@ -9,18 +9,37 @@ import { CalibrationPage } from './ui/pages/CalibrationPage';
 import { DisguisePage } from './ui/pages/DisguisePage';
 import { WorkspaceNav } from './app/navigation/WorkspaceNav';
 import { WorkspaceId, getWorkspace } from './app/navigation/workspaces';
+import { parseWorkspaceHash, formatWorkspaceHash } from './app/navigation/router';
 
 export const App: React.FC = () => {
   const { hasMicPermission, micError, setAudioUnlocked, setMicPermission, setMicError } = useAppStore();
   const [isInitializing, setIsInitializing] = useState(false);
   const [needsAudioResume, setNeedsAudioResume] = useState(false);
   const [micDisconnected, setMicDisconnected] = useState(false);
-  const [activeWorkspace, setActiveWorkspace] = useState<WorkspaceId>('studio');
-  const [activeToolId, setActiveToolId] = useState<string>('morph');
+  const initialRoute = parseWorkspaceHash(typeof window !== 'undefined' ? window.location.hash : '');
+  const [activeWorkspace, setActiveWorkspace] = useState<WorkspaceId>(initialRoute.workspaceId);
+  const [activeToolId, setActiveToolId] = useState<string>(initialRoute.toolId);
+
+  useEffect(() => {
+    const onHashChange = () => {
+      const next = parseWorkspaceHash(window.location.hash);
+      setActiveWorkspace(next.workspaceId);
+      setActiveToolId(next.toolId);
+    };
+    window.addEventListener('hashchange', onHashChange);
+    return () => window.removeEventListener('hashchange', onHashChange);
+  }, []);
 
   const handleSelectWorkspace = (id: WorkspaceId) => {
+    const defaultTool = getWorkspace(id).defaultToolId;
     setActiveWorkspace(id);
-    setActiveToolId(getWorkspace(id).defaultToolId);
+    setActiveToolId(defaultTool);
+    window.location.hash = formatWorkspaceHash(id, defaultTool);
+  };
+
+  const handleSelectTool = (toolId: string) => {
+    setActiveToolId(toolId);
+    window.location.hash = formatWorkspaceHash(activeWorkspace, toolId);
   };
 
   useEffect(() => {
@@ -205,7 +224,7 @@ export const App: React.FC = () => {
               activeWorkspace={activeWorkspace}
               activeToolId={activeToolId}
               onSelectWorkspace={handleSelectWorkspace}
-              onSelectTool={setActiveToolId}
+              onSelectTool={handleSelectTool}
             />
 
             {/* Input Live Waveform */}
