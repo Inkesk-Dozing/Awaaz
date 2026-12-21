@@ -63,6 +63,12 @@ export class AudioRecorder {
   public getIsRecording(): boolean {
     return this.isRecording;
   }
+
+  public revokeUrl(url: string | null): void {
+    if (url) {
+      URL.revokeObjectURL(url);
+    }
+  }
 }
 
 export const audioRecorder = new AudioRecorder();

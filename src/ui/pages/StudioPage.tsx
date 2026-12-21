@@ -1,19 +1,21 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { useAppStore } from '../../state/store';
 import { voiceEngine } from '../../audio/VoiceEngine';
 import { audioRecorder } from '../../audio/recorder';
-import { MASK_PRESETS, MaskPreset } from '../../audio/morph/masks';
+import { MASK_PRESETS } from '../../audio/morph/masks';
 import {
   OUTPUT_PROFILES,
   OutputProfileId,
 } from '../../audio/mastering/targets';
 import { setupStudioHotkeys, DEFAULT_HOTKEYS } from '../studio/hotkeys';
+import { buildCustomMask, parsePresetSearchParams } from '../studio/presetUrl';
 
 export const StudioPage: React.FC = () => {
   const { outputProfile } = useAppStore();
-  const [activePresetId, setActivePresetId] = useState<string>('natural');
-  const [manualPitch, setManualPitch] = useState<number>(0);
-  const [vtlScale, setVtlScale] = useState<number>(1.0); // 0.8x to 1.25x
+  const initialParams = useRef(parsePresetSearchParams(typeof window !== 'undefined' ? window.location.search : ''));
+  const [activePresetId, setActivePresetId] = useState<string>(initialParams.current?.presetId ?? 'natural');
+  const [manualPitch, setManualPitch] = useState<number>(initialParams.current?.pitchShift ?? 0);
+  const [vtlScale, setVtlScale] = useState<number>(initialParams.current?.vtlScale ?? 1.0); // 0.8x to 1.25x
   const [isMonitoring, setIsMonitoring] = useState<boolean>(false);
   const [showHeadphoneWarning, setShowHeadphoneWarning] = useState<boolean>(false);
   const [isRecording, setIsRecording] = useState<boolean>(false);
@@ -21,13 +23,25 @@ export const StudioPage: React.FC = () => {
   const [shareSuccess, setShareSuccess] = useState<boolean>(false);
   const [masterProfile, setMasterProfile] = useState<OutputProfileId>(voiceEngine.getOutputProfileId());
 
-  // Setup hotkey listener
+  // Apply hydrated URL preset on mount & setup hotkey listener
   useEffect(() => {
+    if (initialParams.current) {
+      const { presetId, pitchShift, vtlScale: initialVtl } = initialParams.current;
+      voiceEngine.setCustomMask(buildCustomMask(presetId, pitchShift, initialVtl));
+    }
+
     const cleanup = setupStudioHotkeys((presetId) => {
       handleSelectPreset(presetId);
     });
     return cleanup;
   }, []);
+
+  // Revoke object URL on change or unmount to avoid blob memory leaks
+  useEffect(() => {
+    return () => {
+      audioRecorder.revokeUrl(recordedAudioUrl);
+    };
+  }, [recordedAudioUrl]);
 
   const handleSelectPreset = (presetId: string) => {
     setActivePresetId(presetId);
@@ -41,25 +55,12 @@ export const StudioPage: React.FC = () => {
 
   const handlePitchChange = (pitch: number) => {
     setManualPitch(pitch);
-    const basePreset = MASK_PRESETS[activePresetId] || MASK_PRESETS.natural;
-    const modified: MaskPreset = {
-      ...basePreset,
-      pitchShift: pitch,
-    };
-    voiceEngine.setCustomMask(modified);
+    voiceEngine.setCustomMask(buildCustomMask(activePresetId, pitch, vtlScale));
   };
 
   const handleVtlChange = (scale: number) => {
     setVtlScale(scale);
-    const basePreset = MASK_PRESETS[activePresetId] || MASK_PRESETS.natural;
-    const modified: MaskPreset = {
-      ...basePreset,
-      pitchShift: manualPitch,
-      f1: { ...basePreset.f1, freq: basePreset.f1.freq * scale },
-      f2: { ...basePreset.f2, freq: basePreset.f2.freq * scale },
-      f3: { ...basePreset.f3, freq: basePreset.f3.freq * scale },
-    };
-    voiceEngine.setCustomMask(modified);
+    voiceEngine.setCustomMask(buildCustomMask(activePresetId, manualPitch, scale));
   };
 
   const handleMasterProfileChange = (id: OutputProfileId) => {
@@ -82,7 +83,7 @@ export const StudioPage: React.FC = () => {
 
   const confirmMonitoring = () => {
     setShowHeadphoneWarning(false);
-    voiceEngine.setLocalMonitoring(true, 0.8);
+    voiceEngine.setLocalMonitoring(true, 0.5);
     setIsMonitoring(true);
   };
 

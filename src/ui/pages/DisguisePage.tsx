@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import { voiceEngine } from '../../audio/VoiceEngine';
 import { MASK_PRESETS, MaskPreset } from '../../audio/morph/masks';
 import { PlayerRosterEntry } from '../../game/roster';
@@ -15,7 +15,8 @@ export const DisguisePage: React.FC<DisguisePageProps> = ({
   const presetList = Object.values(MASK_PRESETS);
   const [currentIndex, setCurrentIndex] = useState<number>(0);
   const [isLocked, setIsLocked] = useState<boolean>(false);
-  const [isAuditioning, setIsAuditioning] = useState<boolean>(true);
+  const [isAuditioning, setIsAuditioning] = useState<boolean>(false);
+  const [showHeadphonePrompt, setShowHeadphonePrompt] = useState<boolean>(false);
   const [timeoutSeconds, setTimeoutSeconds] = useState<number>(45);
 
   const activePreset: MaskPreset = presetList[currentIndex] || presetList[0];
@@ -24,19 +25,29 @@ export const DisguisePage: React.FC<DisguisePageProps> = ({
   useEffect(() => {
     voiceEngine.setMask(activePreset.id);
     if (isAuditioning) {
-      voiceEngine.setLocalMonitoring(true, 0.7);
+      voiceEngine.setLocalMonitoring(true, 0.5);
+    } else {
+      voiceEngine.setLocalMonitoring(false);
     }
     return () => {
       voiceEngine.setLocalMonitoring(false);
     };
   }, [activePreset.id, isAuditioning]);
 
+  const handleConfirmLock = useCallback(() => {
+    setIsLocked(true);
+    setIsAuditioning(false);
+    voiceEngine.setLocalMonitoring(false);
+    if (onLockIn) {
+      onLockIn(activePreset.id);
+    }
+  }, [activePreset.id, onLockIn]);
+
   // 45s countdown timer for mask lock-in
   useEffect(() => {
+    if (isLocked) return;
     if (timeoutSeconds <= 0) {
-      if (!isLocked) {
-        handleConfirmLock();
-      }
+      handleConfirmLock();
       return;
     }
 
@@ -45,7 +56,7 @@ export const DisguisePage: React.FC<DisguisePageProps> = ({
     }, 1000);
 
     return () => clearInterval(timer);
-  }, [timeoutSeconds, isLocked]);
+  }, [timeoutSeconds, isLocked, handleConfirmLock]);
 
   const handleNext = () => {
     if (isLocked) return;
@@ -57,11 +68,12 @@ export const DisguisePage: React.FC<DisguisePageProps> = ({
     setCurrentIndex((prev) => (prev - 1 + presetList.length) % presetList.length);
   };
 
-  const handleConfirmLock = () => {
-    setIsLocked(true);
-    voiceEngine.setLocalMonitoring(false);
-    if (onLockIn) {
-      onLockIn(activePreset.id);
+  const handleToggleAudition = () => {
+    if (isAuditioning) {
+      setIsAuditioning(false);
+      setShowHeadphonePrompt(false);
+    } else {
+      setShowHeadphonePrompt(true);
     }
   };
 
@@ -270,11 +282,11 @@ export const DisguisePage: React.FC<DisguisePageProps> = ({
         }}
       >
         <button
-          onClick={() => setIsAuditioning(!isAuditioning)}
+          onClick={handleToggleAudition}
           style={{
-            background: '#0f172a',
-            border: '1px solid #334155',
-            color: '#cbd5e1',
+            background: isAuditioning ? '#082f49' : '#0f172a',
+            border: `1px solid ${isAuditioning ? '#0284c7' : '#334155'}`,
+            color: isAuditioning ? '#38bdf8' : '#cbd5e1',
             padding: '0.5rem 1rem',
             borderRadius: '8px',
             fontSize: '0.85rem',
@@ -302,6 +314,62 @@ export const DisguisePage: React.FC<DisguisePageProps> = ({
           {isLocked ? '✓ Disguise Confirmed' : 'Lock In Disguise'}
         </button>
       </div>
+
+      {/* Headphone Feedback Warning */}
+      {showHeadphonePrompt && (
+        <div
+          style={{
+            marginTop: '1rem',
+            padding: '0.85rem 1rem',
+            borderRadius: '10px',
+            backgroundColor: '#451a03',
+            border: '1px solid #d97706',
+            display: 'flex',
+            justifyContent: 'space-between',
+            alignItems: 'center',
+            gap: '0.75rem',
+            flexWrap: 'wrap',
+          }}
+        >
+          <span style={{ fontSize: '0.8rem', color: '#fde68a' }}>
+            🎧 Use headphones before enabling live audition to prevent speaker feedback.
+          </span>
+          <div style={{ display: 'flex', gap: '0.5rem' }}>
+            <button
+              onClick={() => setShowHeadphonePrompt(false)}
+              style={{
+                background: 'transparent',
+                border: '1px solid #92400e',
+                color: '#fde68a',
+                padding: '0.35rem 0.7rem',
+                borderRadius: '6px',
+                fontSize: '0.78rem',
+                cursor: 'pointer',
+              }}
+            >
+              Cancel
+            </button>
+            <button
+              onClick={() => {
+                setShowHeadphonePrompt(false);
+                setIsAuditioning(true);
+              }}
+              style={{
+                background: '#d97706',
+                border: 'none',
+                color: '#fff',
+                padding: '0.35rem 0.8rem',
+                borderRadius: '6px',
+                fontSize: '0.78rem',
+                fontWeight: 600,
+                cursor: 'pointer',
+              }}
+            >
+              I&apos;m Using Headphones
+            </button>
+          </div>
+        </div>
+      )}
 
       {/* Roster Lock-in Status Tracker */}
       {roster.length > 0 && (

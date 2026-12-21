@@ -61,6 +61,7 @@ export class VoiceEngine {
     };
 
     try {
+      this.cleanupPipeline();
       this.micStream = await navigator.mediaDevices.getUserMedia(constraints);
       this.setupAnalysisPipeline();
       return this.micStream;
@@ -69,6 +70,50 @@ export class VoiceEngine {
         `Microphone acquisition failed: ${err instanceof Error ? err.message : String(err)}`
       );
     }
+  }
+
+  public async resumeAudioContext(): Promise<boolean> {
+    if (!this.ctx) return false;
+    if (this.ctx.state === 'suspended') {
+      try {
+        await this.ctx.resume();
+      } catch {
+        return false;
+      }
+    }
+    return this.ctx.state === 'running';
+  }
+
+  private cleanupPipeline(): void {
+    if (this.micStream) {
+      this.micStream.getTracks().forEach((track) => track.stop());
+      this.micStream = null;
+    }
+    if (this.morphChain) {
+      this.morphChain.dispose();
+      this.morphChain = null;
+    }
+    if (this.sourceNode) {
+      this.sourceNode.disconnect();
+      this.sourceNode = null;
+    }
+    if (this.analyserNode) {
+      this.analyserNode.disconnect();
+      this.analyserNode = null;
+    }
+    if (this.preMorphAnalyserNode) {
+      this.preMorphAnalyserNode.disconnect();
+      this.preMorphAnalyserNode = null;
+    }
+    if (this.outputAnalyserNode) {
+      this.outputAnalyserNode.disconnect();
+      this.outputAnalyserNode = null;
+    }
+    if (this.monitorGainNode) {
+      this.monitorGainNode.disconnect();
+      this.monitorGainNode = null;
+    }
+    this.isMonitoring = false;
   }
 
   private setupAnalysisPipeline(): void {
@@ -98,11 +143,10 @@ export class VoiceEngine {
     this.morphChain.getMonitorTap().connect(this.outputAnalyserNode);
 
     // Feedback-guarded local monitoring (soft-limited, muted by default).
+    // Tap the post-OutputStage GainNode directly to avoid MediaStream roundtrip latency.
     this.monitorGainNode = this.ctx.createGain();
     this.monitorGainNode.gain.value = 0;
-    const morphedStream = this.morphChain.getDisguisedStream();
-    const morphedSource = this.ctx.createMediaStreamSource(morphedStream);
-    morphedSource.connect(this.monitorGainNode);
+    this.morphChain.getMonitorTap().connect(this.monitorGainNode);
     this.monitorGainNode.connect(this.ctx.destination);
   }
 
@@ -192,34 +236,7 @@ export class VoiceEngine {
   }
 
   public dispose(): void {
-    if (this.micStream) {
-      this.micStream.getTracks().forEach((track) => track.stop());
-      this.micStream = null;
-    }
-    if (this.morphChain) {
-      this.morphChain.dispose();
-      this.morphChain = null;
-    }
-    if (this.sourceNode) {
-      this.sourceNode.disconnect();
-      this.sourceNode = null;
-    }
-    if (this.analyserNode) {
-      this.analyserNode.disconnect();
-      this.analyserNode = null;
-    }
-    if (this.preMorphAnalyserNode) {
-      this.preMorphAnalyserNode.disconnect();
-      this.preMorphAnalyserNode = null;
-    }
-    if (this.outputAnalyserNode) {
-      this.outputAnalyserNode.disconnect();
-      this.outputAnalyserNode = null;
-    }
-    if (this.monitorGainNode) {
-      this.monitorGainNode.disconnect();
-      this.monitorGainNode = null;
-    }
+    this.cleanupPipeline();
     if (this.ctx && this.ctx.state !== 'closed') {
       this.ctx.close();
       this.ctx = null;
