@@ -11,6 +11,9 @@ import {
 import { peakDbfs } from '../../audio/mastering/metering';
 import { setupStudioHotkeys, DEFAULT_HOTKEYS } from '../studio/hotkeys';
 import { buildCustomMask, parsePresetSearchParams } from '../studio/presetUrl';
+import { decodeAudioBlob } from '../../audio/processing/audioDecoder';
+import { renderOfflineMorph } from '../../audio/processing/offlineMorph';
+import { encodeAudioBufferToWav } from '../../audio/export/wavEncoder';
 
 export const StudioPage: React.FC = () => {
   const { outputProfile } = useAppStore();
@@ -63,6 +66,53 @@ export const StudioPage: React.FC = () => {
   const [selectedDeviceId, setSelectedDeviceId] = useState<string>(
     audioDeviceManager.getSelectedDeviceId() ?? ''
   );
+  const [studioMode, setStudioMode] = useState<'mic' | 'file'>('mic');
+  const [uploadedFileName, setUploadedFileName] = useState<string | null>(null);
+  const [decodedFileBuffer, setDecodedFileBuffer] = useState<AudioBuffer | null>(null);
+  const [morphedFileUrl, setMorphedFileUrl] = useState<string | null>(null);
+  const [isRenderingFile, setIsRenderingFile] = useState<boolean>(false);
+  const [fileError, setFileError] = useState<string | null>(null);
+
+  useEffect(() => {
+    return () => {
+      audioRecorder.revokeUrl(morphedFileUrl);
+    };
+  }, [morphedFileUrl]);
+
+  const handleFileUpload = async (file: File | undefined) => {
+    if (!file) return;
+    setFileError(null);
+    setIsRenderingFile(true);
+    try {
+      const decoded = await decodeAudioBlob(file);
+      setUploadedFileName(file.name);
+      setDecodedFileBuffer(decoded);
+      const mask = buildCustomMask(activePresetId, manualPitch, vtlScale);
+      const rendered = await renderOfflineMorph(decoded, mask, masterProfile);
+      const wavBlob = encodeAudioBufferToWav(rendered);
+      setMorphedFileUrl(URL.createObjectURL(wavBlob));
+    } catch (err) {
+      setFileError(err instanceof Error ? err.message : String(err));
+    } finally {
+      setIsRenderingFile(false);
+    }
+  };
+
+  const handleRenderFileWithCurrentMask = async () => {
+    if (!decodedFileBuffer) return;
+    setFileError(null);
+    setIsRenderingFile(true);
+    try {
+      const mask = buildCustomMask(activePresetId, manualPitch, vtlScale);
+      const rendered = await renderOfflineMorph(decodedFileBuffer, mask, masterProfile);
+      const wavBlob = encodeAudioBufferToWav(rendered);
+      setMorphedFileUrl(URL.createObjectURL(wavBlob));
+    } catch (err) {
+      setFileError(err instanceof Error ? err.message : String(err));
+    } finally {
+      setIsRenderingFile(false);
+    }
+  };
 
   // Load audio input devices & subscribe to hardware changes
   useEffect(() => {
@@ -226,7 +276,41 @@ export const StudioPage: React.FC = () => {
         </div>
 
         <div style={{ display: 'flex', gap: '0.5rem', alignItems: 'center', flexWrap: 'wrap' }}>
-          {inputDevices.length > 0 && (
+          <div style={{ display: 'flex', background: '#0f172a', borderRadius: '8px', border: '1px solid #334155', padding: '0.15rem' }}>
+            <button
+              type="button"
+              onClick={() => setStudioMode('mic')}
+              style={{
+                background: studioMode === 'mic' ? '#0284c7' : 'transparent',
+                color: studioMode === 'mic' ? '#fff' : '#94a3b8',
+                border: 'none',
+                borderRadius: '6px',
+                padding: '0.35rem 0.7rem',
+                fontSize: '0.78rem',
+                fontWeight: 600,
+                cursor: 'pointer',
+              }}
+            >
+              Live Mic
+            </button>
+            <button
+              type="button"
+              onClick={() => setStudioMode('file')}
+              style={{
+                background: studioMode === 'file' ? '#0284c7' : 'transparent',
+                color: studioMode === 'file' ? '#fff' : '#94a3b8',
+                border: 'none',
+                borderRadius: '6px',
+                padding: '0.35rem 0.7rem',
+                fontSize: '0.78rem',
+                fontWeight: 600,
+                cursor: 'pointer',
+              }}
+            >
+              Upload File
+            </button>
+          </div>
+          {studioMode === 'mic' && inputDevices.length > 0 && (
             <select
               aria-label="Microphone Input Device"
               value={selectedDeviceId}
@@ -265,6 +349,77 @@ export const StudioPage: React.FC = () => {
           </button>
         </div>
       </div>
+
+      {/* Uploaded File Morphing Panel */}
+      {studioMode === 'file' && (
+        <div
+          style={{
+            background: '#0f172a',
+            borderRadius: '10px',
+            border: '1px solid #1e293b',
+            padding: '1rem',
+            marginBottom: '1.5rem',
+          }}
+        >
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '0.75rem', flexWrap: 'wrap' }}>
+            <label style={{ fontSize: '0.82rem', color: '#cbd5e1', fontWeight: 600 }}>
+              Upload Audio (WAV, MP3, WebM, OGG):
+              <input
+                type="file"
+                accept="audio/*"
+                onChange={(e) => void handleFileUpload(e.target.files?.[0])}
+                style={{ display: 'block', marginTop: '0.4rem', fontSize: '0.8rem', color: '#94a3b8' }}
+              />
+            </label>
+            {decodedFileBuffer && (
+              <button
+                type="button"
+                disabled={isRenderingFile}
+                onClick={() => void handleRenderFileWithCurrentMask()}
+                style={{
+                  background: '#0284c7',
+                  border: 'none',
+                  color: '#fff',
+                  borderRadius: '8px',
+                  padding: '0.5rem 0.9rem',
+                  fontSize: '0.8rem',
+                  fontWeight: 600,
+                  cursor: isRenderingFile ? 'not-allowed' : 'pointer',
+                }}
+              >
+                {isRenderingFile ? 'Rendering...' : 'Re-render with Active Mask'}
+              </button>
+            )}
+          </div>
+
+          {fileError && (
+            <div style={{ marginTop: '0.75rem', color: '#fca5a5', fontSize: '0.82rem' }}>
+              {fileError}
+            </div>
+          )}
+
+          {morphedFileUrl && (
+            <div style={{ marginTop: '0.9rem', display: 'flex', alignItems: 'center', gap: '0.75rem', flexWrap: 'wrap' }}>
+              <audio controls src={morphedFileUrl} style={{ flex: 1, minWidth: '220px' }} />
+              <a
+                href={morphedFileUrl}
+                download={`awaaz-${uploadedFileName ? uploadedFileName.replace(/\.[^.]+$/, '') : 'morphed'}.wav`}
+                style={{
+                  background: '#16a34a',
+                  color: '#fff',
+                  textDecoration: 'none',
+                  borderRadius: '8px',
+                  padding: '0.5rem 0.9rem',
+                  fontSize: '0.8rem',
+                  fontWeight: 600,
+                }}
+              >
+                Download WAV
+              </a>
+            </div>
+          )}
+        </div>
+      )}
 
       {/* Preset Category Audition Grid */}
       <div style={{ marginBottom: '1.5rem' }}>
