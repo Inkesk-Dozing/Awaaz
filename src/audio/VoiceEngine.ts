@@ -4,6 +4,7 @@
  * and output-stage calibration hooks.
  */
 import { audioContextManager } from './core/AudioContextManager';
+import { audioDeviceManager } from './core/AudioDeviceManager';
 import { MorphChain } from './morph/MorphChain';
 import { MaskPreset, MASK_PRESETS } from './morph/masks';
 import { OutputProfileId, OUTPUT_PROFILES, OutputProfileParams } from './mastering/targets';
@@ -28,24 +29,36 @@ export class VoiceEngine {
     return audioContextManager.unlock();
   }
 
-  public async acquireMicrophone(): Promise<MediaStream> {
+  public async acquireMicrophone(deviceId?: string): Promise<MediaStream> {
     if (!this.ctx) {
       await this.unlockAudioContext();
     }
 
+    const targetDeviceId = deviceId ?? audioDeviceManager.getSelectedDeviceId();
+    const audioConstraints: MediaTrackConstraints = {
+      echoCancellation: false,
+      noiseSuppression: false,
+      autoGainControl: false,
+      channelCount: 1,
+    };
+    if (targetDeviceId) {
+      audioConstraints.deviceId = { exact: targetDeviceId };
+    }
+
     const constraints: MediaStreamConstraints = {
-      audio: {
-        echoCancellation: false,
-        noiseSuppression: false,
-        autoGainControl: false,
-        channelCount: 1,
-      },
+      audio: audioConstraints,
       video: false,
     };
 
     try {
       this.cleanupPipeline();
       this.micStream = await navigator.mediaDevices.getUserMedia(constraints);
+      const trackDeviceId = this.micStream.getAudioTracks()[0]?.getSettings?.().deviceId;
+      if (trackDeviceId) {
+        audioDeviceManager.setSelectedDeviceId(trackDeviceId);
+      } else if (deviceId) {
+        audioDeviceManager.setSelectedDeviceId(deviceId);
+      }
       this.setupAnalysisPipeline();
       return this.micStream;
     } catch (err) {
