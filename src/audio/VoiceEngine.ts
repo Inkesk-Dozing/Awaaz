@@ -20,6 +20,14 @@ export class VoiceEngine {
   private monitorGainNode: GainNode | null = null;
   private isMonitoring: boolean = false;
   private outputProfileId: OutputProfileId = 'broadcast';
+  private trackEndedListeners: Set<() => void> = new Set();
+
+  public onTrackEnded(listener: () => void): () => void {
+    this.trackEndedListeners.add(listener);
+    return () => {
+      this.trackEndedListeners.delete(listener);
+    };
+  }
 
   private get ctx(): AudioContext | null {
     return audioContextManager.getContext();
@@ -53,7 +61,14 @@ export class VoiceEngine {
     try {
       this.cleanupPipeline();
       this.micStream = await navigator.mediaDevices.getUserMedia(constraints);
-      const trackDeviceId = this.micStream.getAudioTracks()[0]?.getSettings?.().deviceId;
+      const primaryTrack = this.micStream.getAudioTracks()[0];
+      if (primaryTrack) {
+        primaryTrack.onended = () => {
+          this.cleanupPipeline();
+          this.trackEndedListeners.forEach((cb) => cb());
+        };
+      }
+      const trackDeviceId = primaryTrack?.getSettings?.().deviceId;
       if (trackDeviceId) {
         audioDeviceManager.setSelectedDeviceId(trackDeviceId);
       } else if (deviceId) {
@@ -74,7 +89,10 @@ export class VoiceEngine {
 
   private cleanupPipeline(): void {
     if (this.micStream) {
-      this.micStream.getTracks().forEach((track) => track.stop());
+      this.micStream.getTracks().forEach((track) => {
+        track.onended = null;
+        track.stop();
+      });
       this.micStream = null;
     }
     if (this.morphChain) {
