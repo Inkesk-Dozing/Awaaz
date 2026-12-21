@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { useAppStore } from '../../state/store';
 import { voiceEngine } from '../../audio/VoiceEngine';
+import { audioDeviceManager, AudioInputDevice } from '../../audio/core/AudioDeviceManager';
 import { audioRecorder } from '../../audio/recorder';
 import { MASK_PRESETS } from '../../audio/morph/masks';
 import {
@@ -22,6 +23,36 @@ export const StudioPage: React.FC = () => {
   const [recordedAudioUrl, setRecordedAudioUrl] = useState<string | null>(null);
   const [shareSuccess, setShareSuccess] = useState<boolean>(false);
   const [masterProfile, setMasterProfile] = useState<OutputProfileId>(voiceEngine.getOutputProfileId());
+  const [inputDevices, setInputDevices] = useState<AudioInputDevice[]>([]);
+  const [selectedDeviceId, setSelectedDeviceId] = useState<string>(
+    audioDeviceManager.getSelectedDeviceId() ?? ''
+  );
+
+  // Load audio input devices & subscribe to hardware changes
+  useEffect(() => {
+    let active = true;
+    void audioDeviceManager.listAudioInputs().then((devices) => {
+      if (active) setInputDevices(devices);
+    });
+    const unsubscribe = audioDeviceManager.subscribeDeviceChanges((devices) => {
+      if (active) setInputDevices(devices);
+    });
+    return () => {
+      active = false;
+      unsubscribe();
+    };
+  }, []);
+
+  const handleDeviceChange = async (deviceId: string) => {
+    setSelectedDeviceId(deviceId);
+    audioDeviceManager.setSelectedDeviceId(deviceId || null);
+    try {
+      await voiceEngine.acquireMicrophone(deviceId || undefined);
+      voiceEngine.setMask(activePresetId);
+    } catch (err) {
+      console.error('Failed to switch microphone:', err);
+    }
+  };
 
   // Apply hydrated URL preset on mount & setup hotkey listener
   useEffect(() => {
@@ -158,21 +189,45 @@ export const StudioPage: React.FC = () => {
           </p>
         </div>
 
-        <button
-          onClick={handleSharePreset}
-          style={{
-            background: shareSuccess ? '#16a34a' : '#1e293b',
-            border: '1px solid #334155',
-            color: '#fff',
-            borderRadius: '8px',
-            padding: '0.45rem 0.85rem',
-            fontSize: '0.8rem',
-            cursor: 'pointer',
-            transition: 'background 0.2s',
-          }}
-        >
-          {shareSuccess ? '✓ Copied URL!' : '🔗 Share Preset'}
-        </button>
+        <div style={{ display: 'flex', gap: '0.5rem', alignItems: 'center', flexWrap: 'wrap' }}>
+          {inputDevices.length > 0 && (
+            <select
+              aria-label="Microphone Input Device"
+              value={selectedDeviceId}
+              onChange={(e) => void handleDeviceChange(e.target.value)}
+              style={{
+                background: '#0f172a',
+                border: '1px solid #334155',
+                color: '#e2e8f0',
+                borderRadius: '8px',
+                padding: '0.45rem 0.65rem',
+                fontSize: '0.8rem',
+                maxWidth: '190px',
+              }}
+            >
+              {inputDevices.map((dev) => (
+                <option key={dev.deviceId} value={dev.deviceId}>
+                  {dev.label}
+                </option>
+              ))}
+            </select>
+          )}
+          <button
+            onClick={handleSharePreset}
+            style={{
+              background: shareSuccess ? '#16a34a' : '#1e293b',
+              border: '1px solid #334155',
+              color: '#fff',
+              borderRadius: '8px',
+              padding: '0.45rem 0.85rem',
+              fontSize: '0.8rem',
+              cursor: 'pointer',
+              transition: 'background 0.2s',
+            }}
+          >
+            {shareSuccess ? '✓ Copied URL!' : '🔗 Share Preset'}
+          </button>
+        </div>
       </div>
 
       {/* Preset Category Audition Grid */}
