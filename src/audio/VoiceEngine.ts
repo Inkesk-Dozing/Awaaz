@@ -3,14 +3,13 @@
  * mic stream acquisition, analysis tap (raw), output tap (morphed),
  * and output-stage calibration hooks.
  */
-import * as Tone from 'tone';
+import { audioContextManager } from './core/AudioContextManager';
 import { MorphChain } from './morph/MorphChain';
 import { MaskPreset, MASK_PRESETS } from './morph/masks';
 import { OutputProfileId, OUTPUT_PROFILES, OutputProfileParams } from './mastering/targets';
 import { OutputCalibrationProfile } from './calibration/outputCalibration';
 
 export class VoiceEngine {
-  private ctx: AudioContext | null = null;
   private micStream: MediaStream | null = null;
   private sourceNode: MediaStreamAudioSourceNode | null = null;
   private analyserNode: AnalyserNode | null = null;
@@ -19,30 +18,14 @@ export class VoiceEngine {
   private morphChain: MorphChain | null = null;
   private monitorGainNode: GainNode | null = null;
   private isMonitoring: boolean = false;
-  private isUnlocked: boolean = false;
   private outputProfileId: OutputProfileId = 'broadcast';
 
+  private get ctx(): AudioContext | null {
+    return audioContextManager.getContext();
+  }
+
   public async unlockAudioContext(): Promise<AudioContext> {
-    if (!this.ctx) {
-      const AudioCtx =
-        window.AudioContext ||
-        (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
-      this.ctx = new AudioCtx({ latencyHint: 'interactive' });
-    }
-
-    if (this.ctx.state === 'suspended') {
-      await this.ctx.resume();
-    }
-
-    try {
-      Tone.setContext(this.ctx);
-      await Tone.start();
-    } catch {
-      // Ignored if already started
-    }
-
-    this.isUnlocked = true;
-    return this.ctx;
+    return audioContextManager.unlock();
   }
 
   public async acquireMicrophone(): Promise<MediaStream> {
@@ -73,15 +56,7 @@ export class VoiceEngine {
   }
 
   public async resumeAudioContext(): Promise<boolean> {
-    if (!this.ctx) return false;
-    if (this.ctx.state === 'suspended') {
-      try {
-        await this.ctx.resume();
-      } catch {
-        return false;
-      }
-    }
-    return this.ctx.state === 'running';
+    return audioContextManager.resume();
   }
 
   private cleanupPipeline(): void {
@@ -232,16 +207,12 @@ export class VoiceEngine {
   }
 
   public getUnlockedStatus(): boolean {
-    return this.isUnlocked && this.ctx?.state === 'running';
+    return audioContextManager.isRunning();
   }
 
   public dispose(): void {
     this.cleanupPipeline();
-    if (this.ctx && this.ctx.state !== 'closed') {
-      this.ctx.close();
-      this.ctx = null;
-    }
-    this.isUnlocked = false;
+    void audioContextManager.close();
   }
 }
 
