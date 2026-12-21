@@ -1,0 +1,18 @@
+# Default owners for the entire repository
+* @Inkesk-Dozing @anveshna25
+
+# Audio engine, DSP telemetry, morphing, and mastering
+/src/audio/ @Inkesk-Dozing @anveshna25 @Kush05Bhardwaj
+
+# Application shell, navigation, and UI views
+/src/app/ @Inkesk-Dozing @anveshna25 @MRINALPRAKASHFSD
+/src/ui/ @Inkesk-Dozing @anveshna25 @MRINALPRAKASHFSD
+/src/state/ @Inkesk-Dozing @anveshna25 @MRINALPRAKASHFSD
+
+# Multiplayer networking and game FSM
+/src/net/ @Inkesk-Dozing @Kush05Bhardwaj
+/src/game/ @Inkesk-Dozing @MRINALPRAKASHFSD
+
+# Tests and CI configuration
+/tests/ @Inkesk-Dozing @anveshna25 @Kush05Bhardwaj @MRINALPRAKASHFSD
+/.github/ @Inkesk-Dozing @anveshna25
