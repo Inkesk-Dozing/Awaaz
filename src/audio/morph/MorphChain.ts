@@ -87,7 +87,8 @@ export class MorphChain {
     this.inputNode = source;
 
     try {
-      const processorUrl = '/rubberband-processor.js';
+      const baseUrl = import.meta.env.BASE_URL || '/';
+      const processorUrl = `${baseUrl.endsWith('/') ? baseUrl : `${baseUrl}/`}rubberband-processor.js`;
       this.rubberBandNode = await createRubberBandNode(this.ctx, processorUrl);
       this.rubberBandNode.setHighQuality(true);
       this.inputNode.connect(this.rubberBandNode);

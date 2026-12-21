@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useCallback } from 'react';
 import { voiceEngine } from './audio/VoiceEngine';
 import { useAppStore } from './state/store';
 import { DevWaveformVisualizer } from './ui/components/DevWaveformVisualizer';
@@ -11,7 +11,25 @@ import { DisguisePage } from './ui/pages/DisguisePage';
 export const App: React.FC = () => {
   const { hasMicPermission, micError, setAudioUnlocked, setMicPermission, setMicError } = useAppStore();
   const [isInitializing, setIsInitializing] = useState(false);
+  const [needsAudioResume, setNeedsAudioResume] = useState(false);
   const [activeTab, setActiveTab] = useState<'studio' | 'disguise' | 'calibration'>('studio');
+
+  const handleVisibilityVisible = useCallback(async () => {
+    if (!hasMicPermission) return;
+    const running = await voiceEngine.resumeAudioContext();
+    setAudioUnlocked(running);
+    setNeedsAudioResume(!running);
+  }, [hasMicPermission, setAudioUnlocked]);
+
+  const handleManualResume = async () => {
+    const running = await voiceEngine.resumeAudioContext();
+    setAudioUnlocked(running);
+    setNeedsAudioResume(!running);
+  };
+
+  const handleMicrophoneRevoked = useCallback(() => {
+    setMicError('Microphone permission was revoked. Please re-enable it in your browser.');
+  }, [setMicError]);
 
   const handleStartAudio = async () => {
     setIsInitializing(true);
@@ -95,6 +113,37 @@ export const App: React.FC = () => {
         ) : (
           <div>
             {/* Audio Engine Status Bar */}
+            {needsAudioResume && (
+              <div style={{
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'space-between',
+                gap: '0.75rem',
+                padding: '0.75rem 1rem',
+                marginBottom: '1rem',
+                borderRadius: '10px',
+                backgroundColor: '#451a03',
+                border: '1px solid #d97706',
+                color: '#fde68a',
+                fontSize: '0.85rem',
+              }}>
+                <span>AudioContext suspended by browser after backgrounding. Tap to resume.</span>
+                <button
+                  onClick={handleManualResume}
+                  style={{
+                    background: '#d97706',
+                    border: 'none',
+                    color: '#fff',
+                    padding: '0.4rem 0.9rem',
+                    borderRadius: '6px',
+                    fontWeight: 600,
+                    cursor: 'pointer',
+                  }}
+                >
+                  Resume Audio
+                </button>
+              </div>
+            )}
             <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', paddingBottom: '1rem', borderBottom: '1px solid #1e293b', flexWrap: 'wrap', gap: '0.5rem' }}>
               <div style={{ display: 'flex', alignItems: 'center' }}>
                 <span style={{ display: 'inline-block', width: '10px', height: '10px', borderRadius: '50%', backgroundColor: '#22c55e', marginRight: '8px' }}></span>
@@ -163,7 +212,10 @@ export const App: React.FC = () => {
       </main>
 
       <LegalDisclaimers />
-      <ResilienceManager />
+      <ResilienceManager
+        onVisibilityVisible={handleVisibilityVisible}
+        onMicrophoneRevoked={handleMicrophoneRevoked}
+      />
     </div>
   );
 };

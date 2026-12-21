@@ -38,6 +38,7 @@ export const CalibrationPage: React.FC<CalibrationPageProps> = ({
   const animFrameRef = useRef<number | null>(null);
   const snapshotsRef = useRef<MetricSnapshot[]>([]);
   const voicedFramesCountRef = useRef<number>(0);
+  const elapsedVoicedRef = useRef<number>(0);
 
   const progressPct = Math.min(100, Math.round((elapsedVoicedSec / targetSeconds) * 100));
 
@@ -48,6 +49,7 @@ export const CalibrationPage: React.FC<CalibrationPageProps> = ({
   const startCalibration = () => {
     setIsCalibrating(true);
     setElapsedVoicedSec(0);
+    elapsedVoicedRef.current = 0;
     setSnapshots([]);
     snapshotsRef.current = [];
     voicedFramesCountRef.current = 0;
@@ -90,13 +92,9 @@ export const CalibrationPage: React.FC<CalibrationPageProps> = ({
 
       if (currentlyVoiced) {
         voicedFramesCountRef.current += 1;
-        setElapsedVoicedSec((prev) => {
-          const updated = prev + dt;
-          if (updated >= targetSeconds) {
-            finishCalibration();
-          }
-          return updated;
-        });
+        const updatedElapsed = elapsedVoicedRef.current + dt;
+        elapsedVoicedRef.current = updatedElapsed;
+        setElapsedVoicedSec(updatedElapsed);
 
         // 3. Glottal Pulses & Perturbation metrics
         const estimatedPeriod = pitchResult.period > 0 ? pitchResult.period : ctx.sampleRate / pitchResult.pitch;
@@ -113,6 +111,11 @@ export const CalibrationPage: React.FC<CalibrationPageProps> = ({
         };
 
         snapshotsRef.current.push(snap);
+
+        if (updatedElapsed >= targetSeconds) {
+          finishCalibration();
+          return;
+        }
       }
 
       animFrameRef.current = requestAnimationFrame(loop);
