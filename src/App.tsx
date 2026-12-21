@@ -1,4 +1,4 @@
-import React, { useState, useCallback } from 'react';
+import React, { useState, useCallback, useEffect } from 'react';
 import { voiceEngine } from './audio/VoiceEngine';
 import { useAppStore } from './state/store';
 import { DevWaveformVisualizer } from './ui/components/DevWaveformVisualizer';
@@ -12,7 +12,24 @@ export const App: React.FC = () => {
   const { hasMicPermission, micError, setAudioUnlocked, setMicPermission, setMicError } = useAppStore();
   const [isInitializing, setIsInitializing] = useState(false);
   const [needsAudioResume, setNeedsAudioResume] = useState(false);
+  const [micDisconnected, setMicDisconnected] = useState(false);
   const [activeTab, setActiveTab] = useState<'studio' | 'disguise' | 'calibration'>('studio');
+
+  useEffect(() => {
+    return voiceEngine.onTrackEnded(() => {
+      setMicDisconnected(true);
+    });
+  }, []);
+
+  const handleReconnectMic = async () => {
+    try {
+      await voiceEngine.acquireMicrophone();
+      setMicDisconnected(false);
+      setMicPermission(true);
+    } catch (err) {
+      setMicError(err instanceof Error ? err.message : String(err));
+    }
+  };
 
   const handleVisibilityVisible = useCallback(async () => {
     if (!hasMicPermission) return;
@@ -113,6 +130,37 @@ export const App: React.FC = () => {
         ) : (
           <div>
             {/* Audio Engine Status Bar */}
+            {micDisconnected && (
+              <div style={{
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'space-between',
+                gap: '0.75rem',
+                padding: '0.75rem 1rem',
+                marginBottom: '1rem',
+                borderRadius: '10px',
+                backgroundColor: '#450a0a',
+                border: '1px solid #dc2626',
+                color: '#fecaca',
+                fontSize: '0.85rem',
+              }}>
+                <span>Microphone disconnected. Reconnect or switch input device to continue.</span>
+                <button
+                  onClick={() => void handleReconnectMic()}
+                  style={{
+                    background: '#dc2626',
+                    border: 'none',
+                    color: '#fff',
+                    padding: '0.4rem 0.9rem',
+                    borderRadius: '6px',
+                    fontWeight: 600,
+                    cursor: 'pointer',
+                  }}
+                >
+                  Reconnect Mic
+                </button>
+              </div>
+            )}
             {needsAudioResume && (
               <div style={{
                 display: 'flex',
