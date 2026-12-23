@@ -14,6 +14,13 @@ import { buildCustomMask, parsePresetSearchParams } from '../studio/presetUrl';
 import { decodeAudioBlob } from '../../audio/processing/audioDecoder';
 import { renderOfflineMorph } from '../../audio/processing/offlineMorph';
 import { encodeAudioBufferToWav } from '../../audio/export/wavEncoder';
+import { awaazDb } from '../../shared/storage/awaazDb';
+import {
+  VoiceRecipeV1,
+  buildRecipeFromMask,
+  parseVoiceRecipeJson,
+  recipeToMaskPreset,
+} from '../../shared/presets/recipeSchema';
 
 export const StudioPage: React.FC = () => {
   const { outputProfile } = useAppStore();
@@ -72,6 +79,113 @@ export const StudioPage: React.FC = () => {
   const [morphedFileUrl, setMorphedFileUrl] = useState<string | null>(null);
   const [isRenderingFile, setIsRenderingFile] = useState<boolean>(false);
   const [fileError, setFileError] = useState<string | null>(null);
+  const [savedRecipes, setSavedRecipes] = useState<VoiceRecipeV1[]>([]);
+  const [recipeNameInput, setRecipeNameInput] = useState<string>('');
+  const [recipeFeedback, setRecipeFeedback] = useState<{ type: 'ok' | 'warn' | 'err'; text: string } | null>(null);
+
+  useEffect(() => {
+    void awaazDb
+      .list('recipes')
+      .then((records) => {
+        const parsed = records
+          .map((r) => parseVoiceRecipeJson(r.data))
+          .filter((res): res is { ok: true; recipe: VoiceRecipeV1; warnings: string[] } => res.ok)
+          .map((res) => res.recipe);
+        setSavedRecipes(parsed);
+      })
+      .catch(() => {
+        // IndexedDB unavailable in restricted environments
+      });
+  }, []);
+
+  const handleSaveRecipe = async () => {
+    const customMask = buildCustomMask(activePresetId, manualPitch, vtlScale);
+    const label = recipeNameInput.trim() || `${customMask.name} Custom`;
+    const recipe = buildRecipeFromMask(customMask, {
+      name: label,
+      vtlScale,
+      outputProfileId: masterProfile,
+    });
+    try {
+      await awaazDb.put('recipes', {
+        id: recipe.id,
+        name: recipe.name,
+        data: recipe,
+        createdAt: recipe.createdAt,
+        updatedAt: recipe.createdAt,
+      });
+      setSavedRecipes((prev) => [recipe, ...prev]);
+      setRecipeNameInput('');
+      setRecipeFeedback({ type: 'ok', text: `Saved "${recipe.name}" to Library.` });
+    } catch (err) {
+      setRecipeFeedback({
+        type: 'err',
+        text: err instanceof Error ? err.message : 'Failed to save recipe to IndexedDB.',
+      });
+    }
+  };
+
+  const handleExportRecipeJson = () => {
+    const customMask = buildCustomMask(activePresetId, manualPitch, vtlScale);
+    const recipe = buildRecipeFromMask(customMask, {
+      name: recipeNameInput.trim() || `${customMask.name} Recipe`,
+      vtlScale,
+      outputProfileId: masterProfile,
+    });
+    const blob = new Blob([JSON.stringify(recipe, null, 2)], { type: 'application/json' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `${recipe.name.toLowerCase().replace(/[^a-z0-9]+/g, '-')}.awaaz-recipe.json`;
+    a.click();
+    URL.revokeObjectURL(url);
+  };
+
+  const applyRecipe = (recipe: VoiceRecipeV1) => {
+    const mask = recipeToMaskPreset(recipe);
+    setActivePresetId(recipe.basePresetId);
+    setManualPitch(recipe.pitchShift);
+    setVtlScale(recipe.vtlScale);
+    setMasterProfile(recipe.outputProfileId);
+    voiceEngine.setCustomMask(mask);
+    voiceEngine.setOutputProfile(recipe.outputProfileId);
+  };
+
+  const handleImportRecipeJson = async (file: File | undefined) => {
+    if (!file) return;
+    try {
+      const text = await file.text();
+      const parsed = parseVoiceRecipeJson(text);
+      if (!parsed.ok) {
+        setRecipeFeedback({ type: 'err', text: parsed.error });
+        return;
+      }
+      applyRecipe(parsed.recipe);
+      if (awaazDb.isAvailable()) {
+        await awaazDb.put('recipes', {
+          id: parsed.recipe.id,
+          name: parsed.recipe.name,
+          data: parsed.recipe,
+          createdAt: parsed.recipe.createdAt,
+          updatedAt: Date.now(),
+        });
+        setSavedRecipes((prev) => [parsed.recipe, ...prev.filter((r) => r.id !== parsed.recipe.id)]);
+      }
+      if (parsed.warnings.length > 0) {
+        setRecipeFeedback({
+          type: 'warn',
+          text: `Imported "${parsed.recipe.name}" with clamped fields: ${parsed.warnings.join(', ')}`,
+        });
+      } else {
+        setRecipeFeedback({ type: 'ok', text: `Imported "${parsed.recipe.name}".` });
+      }
+    } catch (err) {
+      setRecipeFeedback({
+        type: 'err',
+        text: err instanceof Error ? err.message : 'Failed to read recipe JSON file.',
+      });
+    }
+  };
 
   useEffect(() => {
     return () => {
@@ -647,6 +761,133 @@ export const StudioPage: React.FC = () => {
             </div>
           </div>
         </div>
+      </div>
+
+      {/* Voice Recipes: Save, Export & Import JSON */}
+      <div
+        style={{
+          background: '#0f172a',
+          borderRadius: '10px',
+          border: '1px solid #1e293b',
+          padding: '1rem',
+          marginBottom: '1.5rem',
+        }}
+      >
+        <div style={{ fontSize: '0.85rem', fontWeight: 600, color: '#cbd5e1', marginBottom: '0.65rem' }}>
+          VOICE RECIPES (SAVE / JSON IMPORT & EXPORT)
+        </div>
+        <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap', alignItems: 'center' }}>
+          <input
+            type="text"
+            placeholder="Recipe name..."
+            value={recipeNameInput}
+            onChange={(e) => setRecipeNameInput(e.target.value)}
+            style={{
+              flex: '1 1 160px',
+              background: '#090d16',
+              border: '1px solid #334155',
+              color: '#f8fafc',
+              borderRadius: '6px',
+              padding: '0.4rem 0.65rem',
+              fontSize: '0.8rem',
+            }}
+          />
+          <button
+            type="button"
+            onClick={() => void handleSaveRecipe()}
+            style={{
+              background: '#0284c7',
+              border: 'none',
+              color: '#fff',
+              borderRadius: '6px',
+              padding: '0.42rem 0.8rem',
+              fontSize: '0.78rem',
+              fontWeight: 600,
+              cursor: 'pointer',
+            }}
+          >
+            Save Recipe
+          </button>
+          <button
+            type="button"
+            onClick={handleExportRecipeJson}
+            style={{
+              background: '#1e293b',
+              border: '1px solid #334155',
+              color: '#e2e8f0',
+              borderRadius: '6px',
+              padding: '0.42rem 0.8rem',
+              fontSize: '0.78rem',
+              fontWeight: 600,
+              cursor: 'pointer',
+            }}
+          >
+            Export JSON
+          </button>
+          <label
+            style={{
+              background: '#1e293b',
+              border: '1px solid #334155',
+              color: '#e2e8f0',
+              borderRadius: '6px',
+              padding: '0.42rem 0.8rem',
+              fontSize: '0.78rem',
+              fontWeight: 600,
+              cursor: 'pointer',
+            }}
+          >
+            Import JSON
+            <input
+              type="file"
+              accept=".json,application/json"
+              onChange={(e) => {
+                void handleImportRecipeJson(e.target.files?.[0]);
+                e.target.value = '';
+              }}
+              style={{ display: 'none' }}
+            />
+          </label>
+        </div>
+
+        {recipeFeedback && (
+          <div
+            style={{
+              marginTop: '0.6rem',
+              fontSize: '0.78rem',
+              color:
+                recipeFeedback.type === 'err'
+                  ? '#fca5a5'
+                  : recipeFeedback.type === 'warn'
+                    ? '#fde68a'
+                    : '#86efac',
+            }}
+          >
+            {recipeFeedback.text}
+          </div>
+        )}
+
+        {savedRecipes.length > 0 && (
+          <div style={{ display: 'flex', gap: '0.45rem', flexWrap: 'wrap', marginTop: '0.75rem' }}>
+            {savedRecipes.map((r) => (
+              <button
+                key={r.id}
+                type="button"
+                onClick={() => applyRecipe(r)}
+                style={{
+                  background: '#090d16',
+                  border: '1px solid #334155',
+                  color: '#cbd5e1',
+                  borderRadius: '6px',
+                  padding: '0.3rem 0.65rem',
+                  fontSize: '0.75rem',
+                  cursor: 'pointer',
+                }}
+              >
+                {r.name}
+              </button>
+            ))}
+          </div>
+        )}
       </div>
 
       {/* Monitoring & Recording Toolbar */}
