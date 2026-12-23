@@ -1,0 +1,27 @@
+name: Bug Report
+description: Report a bug in Awaaz audio processing, UI, or P2P networking
+title: "fix: "
+labels: ["type: bug"]
+body:
+  - type: textarea
+    id: background
+    attributes:
+      label: Background & Problem
+      description: What happened, what did you expect to happen, and which workspace were you using?
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to Reproduce
+      description: Steps to reproduce the issue (browser, OS, mic/file input).
+      placeholder: |
+        1. Open Studio -> Voice Morph
+        2. ...
+    validations:
+      required: true
+  - type: input
+    id: environment
+    attributes:
+      label: Browser & OS
+      placeholder: "Chrome 131 on Windows 11 / Safari on iOS 18"

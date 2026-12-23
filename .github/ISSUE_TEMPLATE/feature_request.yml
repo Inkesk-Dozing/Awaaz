@@ -1,0 +1,26 @@
+name: Feature Request
+description: Propose a new audio tool, DSP improvement, or workspace enhancement
+title: "feat: "
+labels: ["type: feature"]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: Background & Problem
+      description: What problem does this solve or what capability is missing?
+    validations:
+      required: true
+  - type: textarea
+    id: design
+    attributes:
+      label: Proposed Design
+      description: How should it work in the UI or Web Audio / Worker pipeline?
+    validations:
+      required: true
+  - type: textarea
+    id: criteria
+    attributes:
+      label: Acceptance Criteria
+      description: Checklist of verifiable outcomes.
+      placeholder: |
+        - [ ] ...
