@@ -1,7 +1,7 @@
 import { describe, it, expect, vi } from 'vitest';
 import { DEFAULT_HOTKEYS } from '../../src/ui/studio/hotkeys';
 import { MASK_PRESETS } from '../../src/audio/morph/masks';
-import { buildCustomMask, parsePresetSearchParams } from '../../src/ui/studio/presetUrl';
+import { buildCustomMask, buildPresetShareQuery, parsePresetSearchParams } from '../../src/ui/studio/presetUrl';
 import { AudioRecorder } from '../../src/audio/recorder';
 
 describe('Studio Hotkeys & Presets (Issue #11)', () => {
@@ -60,5 +60,23 @@ describe('Studio Hotkeys & Presets (Issue #11)', () => {
     recorder.revokeUrl('blob:https://awaaz.local/123');
     expect(revokeSpy).toHaveBeenCalledWith('blob:https://awaaz.local/123');
     revokeSpy.mockRestore();
+  });
+
+  it('hardens versioned share URLs and rejects oversized or unsupported versions', () => {
+    const query = buildPresetShareQuery({
+      presetId: 'robot_cyborg',
+      pitchShift: 12,
+      vtlScale: 0.2,
+      masterProfileId: 'punchy',
+    });
+    expect(parsePresetSearchParams(`?${query}`)).toEqual({
+      presetId: 'robot_cyborg',
+      pitchShift: 6,
+      vtlScale: 0.8,
+      masterProfileId: 'punchy',
+    });
+
+    expect(parsePresetSearchParams('?v=99&preset=natural')).toBeNull();
+    expect(parsePresetSearchParams(`?preset=natural&pad=${'a'.repeat(1100)}`)).toBeNull();
   });
 });

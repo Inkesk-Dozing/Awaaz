@@ -1,5 +1,8 @@
 import { MASK_PRESETS, MaskPreset } from '../../audio/morph/masks';
+import { OUTPUT_PROFILES, OutputProfileId } from '../../audio/mastering/targets';
 
+export const PRESET_URL_VERSION = 1;
+export const MAX_PRESET_QUERY_LENGTH = 1024;
 export const MIN_PITCH_ST = -6;
 export const MAX_PITCH_ST = 6;
 export const MIN_VTL_SCALE = 0.8;
@@ -31,11 +34,48 @@ export interface ParsedPresetParams {
   presetId: string;
   pitchShift: number;
   vtlScale: number;
+  masterProfileId?: OutputProfileId;
+}
+
+export function buildPresetShareQuery(input: {
+  presetId: string;
+  pitchShift: number;
+  vtlScale: number;
+  masterProfileId?: OutputProfileId;
+}): string {
+  const safePreset = MASK_PRESETS[input.presetId] ? input.presetId : 'natural';
+  const safePitch = clamp(
+    Number.isFinite(input.pitchShift) ? input.pitchShift : 0,
+    MIN_PITCH_ST,
+    MAX_PITCH_ST
+  );
+  const safeVtl = clamp(
+    Number.isFinite(input.vtlScale) ? input.vtlScale : 1.0,
+    MIN_VTL_SCALE,
+    MAX_VTL_SCALE
+  );
+
+  const params = new URLSearchParams({
+    v: String(PRESET_URL_VERSION),
+    preset: safePreset,
+    pitch: safePitch.toFixed(2),
+    vtl: safeVtl.toFixed(2),
+  });
+  if (input.masterProfileId && input.masterProfileId in OUTPUT_PROFILES) {
+    params.set('master', input.masterProfileId);
+  }
+  return params.toString();
 }
 
 export function parsePresetSearchParams(search: string): ParsedPresetParams | null {
-  if (!search) return null;
+  if (!search || search.length > MAX_PRESET_QUERY_LENGTH) return null;
   const params = new URLSearchParams(search);
+
+  const rawVersion = params.get('v');
+  if (rawVersion !== null && rawVersion !== String(PRESET_URL_VERSION)) {
+    return null;
+  }
+
   const hasAny = params.has('preset') || params.has('pitch') || params.has('vtl');
   if (!hasAny) return null;
 
@@ -55,5 +95,11 @@ export function parsePresetSearchParams(search: string): ParsedPresetParams | nu
     ? clamp(parsedVtl, MIN_VTL_SCALE, MAX_VTL_SCALE)
     : 1.0;
 
-  return { presetId, pitchShift, vtlScale };
+  const rawMaster = params.get('master');
+  const masterProfileId =
+    rawMaster && rawMaster in OUTPUT_PROFILES ? (rawMaster as OutputProfileId) : undefined;
+
+  return masterProfileId
+    ? { presetId, pitchShift, vtlScale, masterProfileId }
+    : { presetId, pitchShift, vtlScale };
 }
